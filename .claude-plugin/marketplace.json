@@ -1,0 +1,14 @@
+{
+  "name": "claude-ciber",
+  "description": "Skills de Claude Code en español para ciberseguridad, CISO y redes.",
+  "owner": {
+    "name": "PandaAkiraNakai"
+  },
+  "plugins": [
+    {
+      "name": "ciber",
+      "source": "./",
+      "description": "Ciberseguridad, CISO y redes: tres skills en español con referencias y scripts."
+    }
+  ]
+}

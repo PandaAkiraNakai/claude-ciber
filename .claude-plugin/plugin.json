@@ -1,0 +1,10 @@
+{
+  "name": "ciber",
+  "version": "1.0.0",
+  "description": "Skills en español para ciberseguridad: análisis técnico (web, hardening, pentest, informes), gobierno y riesgo con mirada de CISO (ISO 27001, matrices de riesgo, políticas, leyes chilenas) y análisis de redes (Cisco, MikroTik, pcap, nmap, diagnóstico).",
+  "author": { "name": "PandaAkiraNakai" },
+  "homepage": "https://github.com/PandaAkiraNakai/claude-ciber",
+  "repository": "https://github.com/PandaAkiraNakai/claude-ciber",
+  "license": "MIT",
+  "keywords": ["ciberseguridad", "ciso", "iso27001", "redes", "cisco", "mikrotik", "pentesting", "español"]
+}
