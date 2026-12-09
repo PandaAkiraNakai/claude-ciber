@@ -1,0 +1,32 @@
+version 15.0
+hostname SW1
+enable password cisco
+username admin password 0 admin123
+snmp-server community public RW
+ip http server
+vlan 10
+ name VENTAS
+!
+interface FastEthernet0/1
+ switchport access vlan 10
+!
+interface FastEthernet0/2
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+!
+interface FastEthernet0/3
+!
+interface GigabitEthernet0/1
+ switchport mode trunk
+!
+line con 0
+ exec-timeout 0 0
+line vty 0 4
+ password 7 0822455D0A16
+ login
+ transport input telnet
+line vty 5 15
+ no login
+!
+end

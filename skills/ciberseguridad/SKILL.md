@@ -36,8 +36,10 @@ Lee solo la referencia que corresponde a la tarea. No hace falta cargarlas todas
 gitleaks detect --source . --redact -v
 # Sin gitleaks: patrones comunes en el árbol actual
 rg -n --hidden -g '!.git' -e 'AKIA[0-9A-Z]{16}' -e 'ghp_[A-Za-z0-9]{36}' -e 'sk-[A-Za-z0-9_-]{20,}' \
-   -e '-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY' -e '(?i)(password|secret|token|api_key)\s*[:=]\s*["'\''][^"'\'']{8,}'
+   -e '-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY' -e '(?i)(password|secret|token|api_key)\s*[:=]\s*["'\''][^"'\'']{8,}' .
 ```
+
+Pasa siempre una ruta a `rg` (aquí, el `.` final): sin ruta y sin terminal se queda esperando la entrada estándar.
 
 Por cada secreto encontrado: ¿está en un repositorio público? ¿sigue vigente? La corrección es rotarlo, moverlo a variables de entorno o a un gestor (Bitwarden, Vault, el gestor del panel de despliegue) y agregar el patrón a `.gitignore`. Reescribir el historial es opcional y solo con permiso del usuario.
 

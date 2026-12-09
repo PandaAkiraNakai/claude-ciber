@@ -1,0 +1,18 @@
+ASA Version 9.16(4)
+hostname ASA1
+enable password $sha512$5000$abc== pbkdf2
+passwd 2KFQnbNIdI.2KYOU encrypted
+interface GigabitEthernet0/0
+ nameif outside
+ security-level 0
+ ip address 200.1.1.2 255.255.255.252
+interface GigabitEthernet0/1
+ nameif inside
+ security-level 100
+ ip address 192.168.1.1 255.255.255.0
+ssh 192.168.1.0 255.255.255.0 inside
+ssh version 2
+aaa authentication ssh console LOCAL
+username admin password $sha512$5000$def== pbkdf2 privilege 15
+crypto ikev2 policy 10
+ encryption aes-256

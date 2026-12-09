@@ -28,7 +28,9 @@ Lee solo la referencia que corresponde a la tarea.
 
 ## Scripts
 
-- `scripts/auditar_config.py ARCHIVO [--formato md|json]`: detecta si la configuración es de Cisco IOS o MikroTik y revisa las malas prácticas comunes (telnet, contraseñas débiles o tipo 7, SNMP con comunidades por defecto, servicios innecesarios, puertos sin port-security, VLAN 1 nativa, DTP, MikroTik con servicios abiertos o sin firewall de entrada, entre otras). Sale con código 1 si hay hallazgos altos o críticos. Es una primera pasada: no reemplaza la revisión de la lógica de la red.
+- `scripts/auditar_config.py ARCHIVO [--formato md|json]`: detecta si la configuración es de Cisco IOS o MikroTik y revisa una lista fija de malas prácticas (telnet, contraseñas débiles o tipo 7, SNMP con comunidades por defecto, servicios innecesarios, puertos sin port-security, VLAN 1 nativa, DTP, MikroTik con servicios abiertos o sin descarte general en la entrada, entre otras). Código 1 si hay hallazgos altos o críticos; código 3 si la plataforma no está soportada (por ejemplo, un Cisco ASA: no le apliques las reglas de IOS, revísalo a mano).
+
+**El script es una primera pasada, no un veredicto.** Que no encuentre nada no significa que la configuración sea segura: no revisa NAT (puertos publicados), la cadena forward, el orden de las reglas, la lógica de las ACL, las rutas ni las VPN. Después de correrlo, lee **siempre** la configuración completa y busca lo que el script no puede ver. Nunca le digas al usuario que una configuración está "limpia" o "aprobada" solo porque el script no marcó nada.
 - `scripts/resumen_pcap.sh CAPTURA [carpeta_salida]`: resumen con tshark (duración, jerarquía de protocolos, conversaciones, DNS, HTTP, SNI de TLS, posibles escaneos SYN, conflictos ARP y protocolos en texto plano). Requiere `tshark`.
 
 Ejecútalos con la ruta absoluta de la carpeta de la skill. Si una herramienta no está instalada, dilo y ofrece el comando para instalarla.

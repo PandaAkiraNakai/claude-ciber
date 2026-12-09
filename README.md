@@ -14,6 +14,9 @@
             └──────────────────────────────────────────────────────────────┘
 ```
 
+> [!WARNING]
+> **Estado: experimental.** Las skills son recientes y todavía tienen poco uso real. Los scripts son una primera pasada: que no marquen nada **no** significa que una configuración sea segura. Lee siempre la configuración completa y verifica las normas y leyes en su fuente oficial.
+
 ## ¿Qué es esto?
 
 Un plugin con tres skills que Claude carga solo cuando la tarea lo pide. Cada una tiene un `SKILL.md` corto que decide el flujo de trabajo y unas referencias que se leen solo si hacen falta, así que no llenan el contexto.
@@ -28,7 +31,7 @@ Un plugin con tres skills que Claude carga solo cuando la tarea lo pide. Cada un
 
 | Script | Qué hace |
 |---|---|
-| `skills/redes/scripts/auditar_config.py` | Detecta si una configuración es Cisco IOS o MikroTik y revisa unas 40 malas prácticas: telnet, contraseñas tipo 7, SNMP por defecto, DTP, VLAN nativa 1, port-security, firewall de entrada, servicios abiertos y RouterOS vulnerable, entre otras. Salida en Markdown o JSON; código 1 si hay hallazgos altos |
+| `skills/redes/scripts/auditar_config.py` | Primera pasada sobre configuraciones Cisco IOS y MikroTik: 56 tipos de chequeo (39 de Cisco y 17 de MikroTik), como telnet, contraseñas tipo 7, SNMP por defecto, DTP, VLAN nativa 1, port-security, falta de descarte general en la entrada, servicios abiertos y RouterOS vulnerable. Salida en Markdown o JSON; código 1 si hay hallazgos altos y código 3 si la plataforma no está soportada (Cisco ASA). No revisa NAT, forward ni la lógica de las ACL |
 | `skills/redes/scripts/resumen_pcap.sh` | Resume una captura: protocolos, conversaciones, DNS, HTTP, SNI de TLS, protocolos en claro, credenciales, escaneos SYN, conflictos ARP y servidores DHCP |
 
 ## Instalación
@@ -60,6 +63,14 @@ Cruza la política de privacidad con lo que hace el código
 ```
 
 Para los scripts necesitas Python 3 y, para las capturas, `tshark`.
+
+## Pruebas
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Los casos de `tests/casos/` son configuraciones inventadas. Cada prueba viene de un defecto real que tuvo el script, para que no vuelva: una configuración MikroTik insegura que daba por buena, falsos positivos con versiones ya parchadas, un Cisco ASA tratado como IOS, y comandos de las guías que fallaban.
 
 ## Principios
 

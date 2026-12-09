@@ -1,0 +1,34 @@
+version 15.2
+service timestamps log datetime msec localtime
+service password-encryption
+hostname R1
+enable algorithm-type scrypt secret 9 $9$abc
+username admin privilege 15 algorithm-type scrypt secret 9 $9$def
+no ip source-route
+no cdp run
+ip ssh version 2
+login block-for 120 attempts 3 within 60
+no ip http server
+logging host 10.0.0.5
+ntp server 10.0.0.1
+banner motd ^Acceso solo para personal autorizado^
+interface GigabitEthernet0/0
+ ip address 192.168.10.1 255.255.255.0
+ ip ospf authentication message-digest
+ ip ospf message-digest-key 1 md5 clave
+!
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ network 192.168.10.0 0.0.0.255 area 0
+!
+line con 0
+ exec-timeout 5 0
+ login local
+line vty 0 15
+ exec-timeout 5 0
+ access-class GESTION in
+ login local
+ transport input ssh
+end

@@ -1,6 +1,16 @@
 # Seguridad en la configuración de equipos de red
 
-Referencias formales: **CIS Cisco IOS Benchmark** y **CIS MikroTik RouterOS Benchmark**, la guía de endurecimiento de Cisco IOS ("Cisco Guide to Harden Cisco IOS Devices") y la **NSA Network Infrastructure Security Guide**. Organiza la revisión en tres planos: gestión, control y datos.
+Referencias formales: el **CIS Cisco IOS Benchmark**, la guía de endurecimiento de Cisco IOS ("Cisco Guide to Harden Cisco IOS Devices"), la **NSA Network Infrastructure Security Guide** y, para MikroTik, la guía oficial **"Securing your router"** de su documentación. Organiza la revisión en tres planos: gestión, control y datos.
+
+## Lo que hay que leer a mano siempre
+
+`auditar_config.py` solo cubre una lista fija de chequeos. Estas cosas no las ve y suelen ser lo más grave:
+
+- **Orden y cierre de las reglas**: ¿cada cadena o ACL termina negando lo que no se permitió antes? ¿hay un permiso amplio antes de las reglas específicas?
+- **NAT y puertos publicados**: cada `dst-nat` o `ip nat inside source static` expone un servicio. RDP (3389), SMB (445), bases de datos y paneles de administración no deberían salir a internet: van por VPN.
+- **Tráfico que atraviesa el equipo**: en MikroTik, la cadena `forward` debe descartar lo que llega de la WAN sin `dstnat`; en Cisco, revisa en qué interfaz y en qué sentido está aplicada cada ACL.
+- **Usuarios, contraseñas y versión**: el export de MikroTik no trae los usuarios, y ninguna configuración dice si la versión tiene vulnerabilidades publicadas.
+- **Plataformas no soportadas**: Cisco ASA, FortiGate y otros firewalls se revisan a mano (zonas o `security-level`, ACL por interfaz, NAT, acceso de gestión, VPN).
 
 ## Cisco IOS / IOS-XE
 

@@ -38,7 +38,7 @@ rg -n "queryRawUnsafe|executeRawUnsafe|\.raw\(|sequelize\.query\(" .
 # Ejecución de comandos
 rg -n "child_process|exec\(|execSync|spawn\(|subprocess|os\.system|shell_exec|passthru" .
 # XSS
-rg -n "dangerouslySetInnerHTML|v-html|innerHTML\s*=|\|safe|{!! " .
+rg -n "dangerouslySetInnerHTML|v-html|innerHTML\s*=|\|\s*safe|\{!!" .
 # Webhooks sin firma
 rg -n "webhook" -i . | rg -v "signature|hmac|verify" -i
 ```

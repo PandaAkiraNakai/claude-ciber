@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""Auditoría rápida de configuraciones Cisco IOS y MikroTik RouterOS.
+"""Primera pasada de seguridad sobre configuraciones Cisco IOS/IOS-XE y MikroTik RouterOS.
 
 Uso:
     auditar_config.py ARCHIVO [--formato md|json] [--plataforma auto|cisco|mikrotik]
 
-Revisa malas prácticas comunes de seguridad (primera pasada; no reemplaza la
-revisión manual de la lógica de la red). Sale con código 1 si hay hallazgos
-de severidad alta o crítica, 0 si no, y 2 ante un error de uso.
+Revisa una lista fija de malas prácticas comunes. NO es una auditoría completa:
+que no haya hallazgos no significa que la configuración sea segura. La lógica de
+la red (orden de las reglas, NAT, ACL, rutas, VPN) hay que leerla a mano siempre.
+
+Códigos de salida:
+    0  ningún hallazgo alto o crítico en los chequeos automáticos (no es un aprobado)
+    1  hay hallazgos altos o críticos
+    2  error de uso o archivo ilegible
+    3  plataforma detectada pero no soportada (por ejemplo, Cisco ASA)
 """
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import re
 import sys
@@ -50,8 +57,11 @@ def parsear_cisco(texto: str) -> tuple[list[tuple[int, str]], list[Bloque]]:
     globales: list[tuple[int, str]] = []
     bloques: list[Bloque] = []
     actual: Bloque | None = None
-    for n, cruda in enumerate(texto.splitlines(), 1):
-        linea = cruda.rstrip()
+    lineas = texto.splitlines()
+    i = 0
+    while i < len(lineas):
+        n, linea = i + 1, lineas[i].rstrip()
+        i += 1
         if not linea.strip() or linea.strip() == "!":
             if linea.strip() == "!":
                 actual = None
@@ -63,6 +73,16 @@ def parsear_cisco(texto: str) -> tuple[list[tuple[int, str]], list[Bloque]]:
         globales.append((n, linea))
         actual = Bloque(linea, n, [])
         bloques.append(actual)
+        # El cuerpo de un banner es texto libre: se salta hasta su delimitador de cierre.
+        m = re.match(r"^banner \S+ (.+)$", linea)
+        if m:
+            resto = m.group(1).lstrip()
+            delim = "^C" if resto.startswith("^C") else resto[:1]
+            if delim and delim not in resto[len(delim):]:
+                # Solo se salta si el cierre aparece cerca; si no, se sigue leyendo como configuración.
+                cierre = next((j for j in range(i, min(i + 60, len(lineas))) if delim in lineas[j]), None)
+                if cierre is not None:
+                    i = cierre + 1
     return globales, bloques
 
 
@@ -99,9 +119,9 @@ def auditar_cisco(texto: str) -> list[Hallazgo]:
     tipo7 = [n for n, l in globales if re.search(r"\bpassword 7 \S+", l)] + \
             [n for b in bloques for n, h in b.hijos if re.search(r"\bpassword 7 \S+", h)]
     if tipo7:
-        add("alta", "password-tipo-7", "líneas " + ", ".join(map(str, tipo7[:10])),
-            "Contraseñas tipo 7: se descifran al instante con herramientas públicas.",
-            "Usar 'secret' (tipo 8/9) donde el comando lo permita y rotar esas contraseñas.")
+        add("media", "password-tipo-7", "líneas " + ", ".join(map(str, tipo7[:10])),
+            "Contraseñas tipo 7: solo están ofuscadas y se descifran al instante con herramientas públicas.",
+            "En consola y VTY: 'login local' con 'username <u> secret <s>'. Donde exista, usar 'secret' (tipo 8/9).")
 
     planas = [n for b in bloques for n, h in b.hijos if re.match(r"^password (?!7 )(0 )?\S+", h)]
     if planas and not g_busca(globales, r"^service password-encryption"):
@@ -284,6 +304,19 @@ def parsear_mikrotik(texto: str) -> list[tuple[int, str, str]]:
     return salida
 
 
+ATRIBUTO = re.compile(r'([\w-]+)=("(?:[^"\\]|\\.)*"|\S*)')
+# Atributos que no limitan una regla a un caso particular
+NEUTROS = {"chain", "action", "comment", "log", "log-prefix", "in-interface", "in-interface-list", "disabled"}
+
+
+def es_descarte_general(cmd: str) -> bool:
+    """True si la regla descarta en 'input' todo lo que llegue (como mucho, acotado por interfaz)."""
+    a = dict(ATRIBUTO.findall(cmd))
+    if a.get("chain") != "input" or a.get("action") not in ("drop", "reject") or a.get("disabled") == "yes":
+        return False
+    return not (set(a) - NEUTROS)
+
+
 def auditar_mikrotik(texto: str) -> list[Hallazgo]:
     H: list[Hallazgo] = []
     add = lambda *a: H.append(Hallazgo(*a))
@@ -294,12 +327,16 @@ def auditar_mikrotik(texto: str) -> list[Hallazgo]:
 
     m = re.search(r"by RouterOS (\d+)\.(\d+)(?:\.(\d+))?", texto)
     if m:
-        mayor, menor = int(m.group(1)), int(m.group(2))
-        if (mayor, menor) < (6, 43):
-            add("crítica", "routeros-antiguo", "cabecera", f"RouterOS {mayor}.{menor}: afectado por CVE-2018-14847 (Winbox, lectura de credenciales) y otros.",
+        v = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+        ver = m.group(0).split()[-1]
+        # CVE-2018-14847 (Winbox): afecta de 6.29 a 6.42; corregido en 6.40.8 (rama bugfix) y en 6.42.1.
+        if (6, 29, 0) <= v < (6, 40, 8) or (6, 41, 0) <= v < (6, 42, 1):
+            add("crítica", "routeros-antiguo", "cabecera", f"RouterOS {ver}: afectado por CVE-2018-14847 (Winbox, lectura de credenciales), explotado activamente.",
                 "Actualizar a la rama stable o long-term actual y cambiar todas las contraseñas.")
-        elif mayor < 7:
-            add("media", "routeros-6", "cabecera", f"RouterOS {mayor}.{menor}: la rama 6 ya no recibe mejoras.", "Planificar la actualización a RouterOS 7 (stable).")
+        elif v < (6, 29, 0):
+            add("alta", "routeros-muy-antiguo", "cabecera", f"RouterOS {ver}: versión muy antigua, con vulnerabilidades conocidas.", "Actualizar a una versión con soporte.")
+        elif v[0] == 6:
+            add("media", "routeros-6", "cabecera", f"RouterOS {ver}: la rama 6 solo recibe correcciones puntuales; la rama activa es la 7.", "Planificar la actualización a RouterOS 7 (stable).")
 
     # Servicios IP (por defecto todos habilitados)
     servicios = {s: {"disabled": False, "address": None, "linea": None} for s in ("telnet", "ftp", "www", "www-ssl", "ssh", "api", "api-ssl", "winbox")}
@@ -328,12 +365,12 @@ def auditar_mikrotik(texto: str) -> list[Hallazgo]:
 
     # Firewall
     filtro = en("/ip firewall filter")
-    input_drop = [n for n, c in filtro if "chain=input" in c and "action=drop" in c and "disabled=yes" not in c]
+    input_drop = [n for n, c in filtro if es_descarte_general(c)]
     if not filtro:
         add("alta", "sin-firewall", "/ip firewall filter", "No hay reglas de firewall: el router acepta todo lo que llega.",
             "Agregar la configuración por defecto: aceptar established/related, descartar invalid y descartar input desde la WAN (in-interface-list=!LAN).")
     elif not input_drop:
-        add("alta", "input-sin-drop", "/ip firewall filter", "La cadena 'input' no termina en una regla de descarte.", "add chain=input action=drop in-interface-list=!LAN comment=\"descartar todo lo que no venga de la LAN\"")
+        add("alta", "input-sin-drop", "/ip firewall filter", "La cadena 'input' no tiene un descarte general (solo descartes parciales o ninguno): el router acepta todo lo que no coincida con las reglas anteriores.", "add chain=input action=drop in-interface-list=!LAN comment=\"descartar todo lo que no venga de la LAN\"")
     if filtro and not any("connection-state=invalid" in c and "action=drop" in c for _, c in filtro):
         add("baja", "sin-drop-invalid", "/ip firewall filter", "No se descartan las conexiones en estado inválido.", "add chain=forward action=drop connection-state=invalid (y lo mismo en input)")
 
@@ -370,6 +407,9 @@ def auditar_mikrotik(texto: str) -> list[Hallazgo]:
 # ------------------------------------------------------------------- común
 
 def detectar(texto: str) -> str:
+    if re.search(r"^(ASA|PIX|FWSM) Version ", texto, re.M) or \
+            (re.search(r"^\s+nameif \S+", texto, re.M) and re.search(r"^\s+security-level \d+", texto, re.M)):
+        return "asa"
     if re.search(r"^/(ip|interface|system|routing|tool)\b", texto, re.M) or "by RouterOS" in texto:
         return "mikrotik"
     if re.search(r"^(hostname|interface \S+|line (vty|con)|version \d)", texto, re.M):
@@ -377,16 +417,36 @@ def detectar(texto: str) -> str:
     return "desconocida"
 
 
-def a_markdown(plataforma: str, archivo: str, H: list[Hallazgo]) -> str:
+NO_SOPORTADA = {
+    "asa": "Cisco ASA detectado: esta herramienta no audita ASA (solo Cisco IOS/IOS-XE y MikroTik RouterOS). "
+           "Las reglas de IOS no valen para un ASA: revisa la configuración a mano (ACL por interfaz y security-level, "
+           "NAT, acceso de gestión con ssh/http/telnet, VPN, usuarios y AAA).",
+}
+NO_CUBRE = {
+    "cisco": "la lógica y el orden de las ACL, NAT, rutas, VPN/IPsec, AAA externo ni las versiones de IOS con CVE",
+    "mikrotik": "las reglas NAT (puertos publicados con dst-nat), la cadena forward, el orden de las reglas, "
+                "los usuarios y sus contraseñas, las VPN ni los scripts programados",
+}
+
+
+def contar_chequeos(func) -> int:
+    """Cuenta los tipos de chequeo de una función de auditoría a partir de sus reglas."""
+    return len(set(re.findall(r'add\(\s*(?:sev|"[a-zí]+")\s*,\s*f?"([^"]+)"', inspect.getsource(func))))
+
+
+def a_markdown(plataforma: str, archivo: str, H: list[Hallazgo], chequeos: int) -> str:
     cuenta = {s: sum(1 for h in H if h.severidad == s) for s in ORDEN}
-    out = [f"## Auditoría de configuración: `{archivo}` ({plataforma})", "",
-           ("Resumen: " + " · ".join(f"{s}: {n}" for s, n in cuenta.items() if n)) if H else "Sin hallazgos automáticos.", ""]
+    out = [f"## Primera pasada de configuración: `{archivo}` ({plataforma})", ""]
     if H:
-        out += ["| Severidad | Regla | Ubicación | Problema | Corrección |", "|---|---|---|---|---|"]
-    for h in sorted(H, key=lambda x: ORDEN[x.severidad]):
-        fila = [h.severidad, h.regla, h.ubicacion, h.problema, f"`{h.correccion}`"]
-        out.append("| " + " | ".join(c.replace("|", "\\|") for c in fila) + " |")
-    out += ["", "_Primera pasada automática: revisa también la lógica (ACL, rutas, NAT, VLAN) a mano._"]
+        out += ["Resumen: " + " · ".join(f"{s}: {n}" for s, n in cuenta.items() if n), "",
+                "| Severidad | Regla | Ubicación | Problema | Corrección |", "|---|---|---|---|---|"]
+        for h in sorted(H, key=lambda x: ORDEN[x.severidad]):
+            fila = [h.severidad, h.regla, h.ubicacion, h.problema, f"`{h.correccion}`"]
+            out.append("| " + " | ".join(c.replace("|", "\\|") for c in fila) + " |")
+    else:
+        out.append(f"Sin hallazgos en los {chequeos} tipos de chequeo automáticos.")
+    out += ["", f"_Esto no es una auditoría completa ni un aprobado: son {chequeos} tipos de chequeo fijos. "
+                f"No revisa {NO_CUBRE[plataforma]}. Lee la configuración completa antes de dar un veredicto._"]
     return "\n".join(out)
 
 
@@ -403,15 +463,25 @@ def main() -> int:
         print(f"No se pudo leer {a.archivo}: {e}", file=sys.stderr)
         return 2
     plat = detectar(texto) if a.plataforma == "auto" else a.plataforma
+    if plat in NO_SOPORTADA:
+        if a.formato == "json":
+            print(json.dumps({"plataforma": plat, "archivo": a.archivo, "soportada": False, "aviso": NO_SOPORTADA[plat]}, ensure_ascii=False, indent=2))
+        else:
+            print(f"## `{a.archivo}` ({plat}): plataforma no soportada\n\n{NO_SOPORTADA[plat]}")
+        return 3
     if plat == "desconocida":
         print("No se reconoce la plataforma; usa --plataforma cisco|mikrotik.", file=sys.stderr)
         return 2
-    H = auditar_cisco(texto) if plat == "cisco" else auditar_mikrotik(texto)
+    auditar = auditar_cisco if plat == "cisco" else auditar_mikrotik
+    H = auditar(texto)
+    chequeos = contar_chequeos(auditar)
     if a.formato == "json":
-        print(json.dumps({"plataforma": plat, "archivo": a.archivo, "hallazgos": [asdict(h) for h in sorted(H, key=lambda x: ORDEN[x.severidad])]},
+        print(json.dumps({"plataforma": plat, "archivo": a.archivo, "soportada": True, "chequeos": chequeos,
+                          "aviso": f"No es una auditoría completa. No revisa {NO_CUBRE[plat]}.",
+                          "hallazgos": [asdict(h) for h in sorted(H, key=lambda x: ORDEN[x.severidad])]},
                          ensure_ascii=False, indent=2))
     else:
-        print(a_markdown(plat, a.archivo, H))
+        print(a_markdown(plat, a.archivo, H, chequeos))
     return 1 if any(h.severidad in ("crítica", "alta") for h in H) else 0
 
 

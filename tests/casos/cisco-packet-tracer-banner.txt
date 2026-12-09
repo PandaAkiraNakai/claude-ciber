@@ -1,0 +1,45 @@
+Building configuration...
+
+Current configuration : 1432 bytes
+!
+version 15.1
+no service timestamps log datetime msec
+service password-encryption
+!
+hostname R0
+!
+enable secret 5 $1$mERr$hx5rVt7rPNoS4wqbXKX7m0
+!
+no ip domain-lookup
+ip domain-name lab.local
+!
+username admin secret 5 $1$mERr$abc
+!
+ip ssh version 2
+!
+interface GigabitEthernet0/0
+ no ip address
+ duplex auto
+ speed auto
+!
+interface GigabitEthernet0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+!
+banner motd ^C
+Acceso restringido.
+enable password es una mala idea
+^C
+!
+line con 0
+ password 7 0822455D0A16
+ login
+!
+line vty 0 4
+ login local
+ transport input ssh
+line vty 5 15
+ login local
+ transport input ssh
+!
+end
